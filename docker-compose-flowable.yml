@@ -1,0 +1,35 @@
+services:
+  flowable-db:
+    image: postgres:16
+    container_name: flowable_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flowable
+      POSTGRES_USER: flowable
+      POSTGRES_PASSWORD: flowable
+    ports:
+      - "5442:5432"
+    volumes:
+      - flowable_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d flowable_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  flowable:
+    image: flowable/flowable-ui:latest
+    container_name: flowable
+    restart: unless-stopped
+    depends_on:
+      - flowable-db
+    ports:
+      - "8081:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://flowable-db:5432/flowable
+      SPRING_DATASOURCE_USERNAME: flowable
+      SPRING_DATASOURCE_PASSWORD: flowable
+
+      FLOWABLE_DATABASE_SCHEMA_UPDATE: "true"
+volumes:
+  flowable_db_data:

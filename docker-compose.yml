@@ -1,0 +1,494 @@
+services:
+  
+  
+  keycloak-service-db:
+    image: mysql:8.0
+    container_name: keycloak-service-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    ports:
+      - '3315:3306'
+    volumes:
+      - keycloak-db-data:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 10s
+      retries: 5
+
+
+
+
+  
+  candidate-service-db:
+    image: postgres:16-alpine
+    container_name: candidate_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CANDIDATE_DB_NAME}
+      POSTGRES_USER: ${CANDIDATE_DB_USER}
+      POSTGRES_PASSWORD: ${CANDIDATE_DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+   
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CANDIDATE_DB_USER} -d ${CANDIDATE_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  application-service-db:
+    image: postgres:16-alpine
+    container_name: application_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${APPLICATION_DB_NAME}
+      POSTGRES_USER: ${APPLICATION_DB_USER}
+      POSTGRES_PASSWORD: ${APPLICATION_DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - application_data:/var/lib/postgresql/data
+   
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${APPLICATION_DB_USER} -d ${APPLICATION_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  job-offer-service-db:
+    image: postgres:16-alpine
+    container_name: job_offer_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${JOB_OFFER_DB_NAME}
+      POSTGRES_USER: ${JOB_OFFER_DB_USER}
+      POSTGRES_PASSWORD: ${JOB_OFFER_DB_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - job_offer_data:/var/lib/postgresql/data
+   
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${JOB_OFFER_DB_USER} -d ${JOB_OFFER_DB_NAME}"]    
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  interview-service-db:
+    image: postgres:16-alpine
+    container_name: interview_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${INTERVIEW_DB_NAME}
+      POSTGRES_USER: ${INTERVIEW_DB_USER}
+      POSTGRES_PASSWORD: ${INTERVIEW_DB_PASSWORD}
+    ports:
+      - "5435:5432"
+    volumes:
+      - interview_data:/var/lib/postgresql/data
+   
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${INTERVIEW_DB_USER} -d ${INTERVIEW_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+  
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    
+
+
+  employee-service-db:
+    image: postgres:16-alpine
+    container_name: employee_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${EMPLOYEE_DB_NAME}
+      POSTGRES_USER: ${EMPLOYEE_DB_USER}
+      POSTGRES_PASSWORD: ${EMPLOYEE_DB_PASSWORD}
+    ports:
+      - "5437:5432"
+    volumes:
+      - employee_data:/var/lib/postgresql/data
+   
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EMPLOYEE_DB_USER} -d ${EMPLOYEE_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  flowable-service-db:
+    image: postgres:16-alpine
+    container_name: flowable_database
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${FLOWABLE_DB_NAME}
+      POSTGRES_USER: ${FLOWABLE_DB_USER}
+      POSTGRES_PASSWORD: ${FLOWABLE_DB_PASSWORD}
+    ports:
+      - "5443:5432"
+    volumes:
+      - flowable_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${FLOWABLE_DB_USER} -d ${FLOWABLE_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  keycloak-service:
+    image: quay.io/keycloak/keycloak:25.0.1
+    container_name: keycloak-service
+    command:
+      - start-dev
+      - --http-port=8080
+      - --import-realm
+    depends_on:
+      keycloak-service-db:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+
+      KC_DB: mysql
+      KC_DB_URL_HOST: keycloak-service-db
+      KC_DB_URL_DATABASE: ${MYSQL_DATABASE}
+      KC_DB_USERNAME: ${MYSQL_USER}
+      KC_DB_PASSWORD: ${MYSQL_PASSWORD}
+      KC_HTTP_ENABLED: "true"
+
+    volumes:
+      - ./keycloak/realm-microservice.json:/opt/keycloak/data/import/realm-microservice.json
+    ports:
+      - "8080:8080"
+
+
+  discovery-service:
+    build: ./discovery-service
+    container_name: discovery-service
+    ports:
+      - '8761:8761'
+    expose:
+      - '8761'
+    healthcheck:
+      test: ["CMD" ,"curl","-f","http://localhost:8761/actuator/health"]
+      interval: 10s
+      retries: 4
+
+  config-service:
+    build: ./config-service
+    container_name: config-service
+    ports:
+      - '9999:9999'
+    expose:
+      - '9999'
+    environment:
+      - DISCOVERY_SERVICE_URL=${DISCOVERY_SERVICE_URL:-http://discovery-service:8761/eureka}
+      - CONFIG_REPOS=${CONFIG_REPOS:-https://github.com/IhabChouaibi/recruitment-config.git}
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD" ,"curl","-f","http://localhost:9999/actuator/health" ]
+      interval: 10s
+      retries: 4
+
+
+
+
+
+  gateway-service:
+    build: ./gateway-service
+    container_name: gateway-service
+    ports:
+      - '8877:8877'
+    expose:
+      - '8877'
+    environment:
+      KEYCLOAK_SERVER_URL: '${KEYCLOAK_SERVER_URL:-http://keycloak-service:8080}' 
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+    depends_on:
+      - config-service
+      - discovery-service
+    healthcheck:
+      test: [ 'CMD','curl' ,'-f',"http://localhost:8877/actuator/health" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+  
+  workflow-service:
+    build: ./workflow-service
+    container_name: workflow-service
+    restart: unless-stopped
+    environment:
+      FLOWABLE_DB_URL: jdbc:postgresql://flowable-service-db:5432/${FLOWABLE_DB_NAME}
+      FLOWABLE_DB_USERNAME: ${FLOWABLE_DB_USER}
+      FLOWABLE_DB_PASSWORD: ${FLOWABLE_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+    ports:
+      - "8099:8099"
+    depends_on:
+      flowable-service-db:
+        condition: service_healthy
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8099/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+
+
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    environment:
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID}
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+
+    ports:
+      - '8092:8092'
+    expose:
+      - '8092'
+    depends_on:
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8092/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+
+
+
+  candidate-service:
+    build: ./candidate-service
+    container_name: candidate-service
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://candidate-service-db:5432/${CANDIDATE_DB_NAME}
+      DB_USERNAME: ${CANDIDATE_DB_USER}
+      DB_PASSWORD: ${CANDIDATE_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+    
+    ports:
+      - "8091:8091"
+    depends_on:
+      candidate-service-db:
+        condition: service_healthy
+     
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+  
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8091/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  employee-service:
+    build: ./employee-service
+    container_name: employee-service
+    restart: unless-stopped
+    environment:
+      EMPLOYEE_DB_URL: jdbc:postgresql://employee-service-db:5432/${EMPLOYEE_DB_NAME}
+      EMPLOYEE_DB_USERNAME: ${EMPLOYEE_DB_USER}
+      EMPLOYEE_DB_PASSWORD: ${EMPLOYEE_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+    
+    ports:
+      - "8095:8095"
+    depends_on:
+      employee-service-db:
+        condition: service_healthy
+     
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+  
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8095/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  job-offer-service:
+    build: ./job-offer-service
+    container_name: job-offer-service
+    restart: unless-stopped
+    environment:
+      JOB_OFFER_DB_URL: jdbc:postgresql://job-offer-service-db:5432/${JOB_OFFER_DB_NAME}
+      JOB_OFFER_DB_USERNAME: ${JOB_OFFER_DB_USER}
+      JOB_OFFER_DB_PASSWORD: ${JOB_OFFER_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+    
+    ports:
+      - "8096:8096"
+    depends_on:
+      job-offer-service-db:
+        condition: service_healthy
+     
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+  
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8096/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+
+  application-service:
+    build: ./application-service
+    container_name: application-service
+    restart: unless-stopped
+    environment:
+      APP_DB_URL: jdbc:postgresql://application-service-db:5432/${APPLICATION_DB_NAME}
+      APP_DB_USERNAME: ${APPLICATION_DB_USER}
+      APP_DB_PASSWORD: ${APPLICATION_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+      MINIO_URL: http://minio:9000
+      MINIO_ACCES_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+    
+    ports:
+      - "8097:8097"
+    depends_on:
+      minio:
+        condition: service_healthy
+      application-service-db:
+        condition: service_healthy
+     
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+  
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8097/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+  interview-service:
+    build: ./interview-service
+    container_name: interview-service
+    restart: unless-stopped
+    environment:
+      INTERVIEW_DB_URL: jdbc:postgresql://interview-service-db:5432/${INTERVIEW_DB_NAME}
+      INTERVIEW_DB_USERNAME: ${INTERVIEW_DB_USER}
+      INTERVIEW_DB_PASSWORD: ${INTERVIEW_DB_PASSWORD}
+      CONFIG_SERVICE_URL: ${CONFIG_SERVICE_URL}
+      DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL}
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+    
+    ports:
+      - "8098:8098"
+    depends_on:
+      interview-service-db:
+        condition: service_healthy
+     
+      keycloak-service:
+        condition: service_started
+      config-service:
+        condition: service_started
+  
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8098/actuator/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+
+
+
+  frontend:
+    build: ./recruitment-app
+    container_name: frontend
+    ports:
+      - "4200:80" 
+    depends_on:
+      - gateway-service
+    restart: always
+
+
+
+
+
+
+
+
+volumes:
+  keycloak-db-data:
+  postgres_data:
+  minio_data:
+  employee_data:
+  job_offer_data:
+  application_data:
+  interview_data:
+  flowable_data:
+
